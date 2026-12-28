@@ -1,10 +1,10 @@
-name: Build ZhorikClient 1.4.7
+name: Build ZhorikClient 1.4.8 (AutoSwap + Crit)
 
 on:
   push:
     branches: [main]
     paths:
-      - "ZhorikClient-1_21_4-v1_4_7-src.zip"
+      - "ZhorikClient-1_21_4-v1_4_8-autoswap-crit.zip"
       - ".github/workflows/build.yml"
   workflow_dispatch:
 
@@ -23,24 +23,24 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract the uploaded 1.4.7 source archive
+      - name: Extract exact 1.4.8 source archive
         shell: bash
         run: |
           set -euo pipefail
-          ARCHIVE="ZhorikClient-1_21_4-v1_4_7-src.zip"
+          ARCHIVE="ZhorikClient-1_21_4-v1_4_8-autoswap-crit.zip"
           test -s "$ARCHIVE"
+          unzip -t "$ARCHIVE"
           mkdir -p "$RUNNER_TEMP/zhorik-src"
           unzip -q "$ARCHIVE" -d "$RUNNER_TEMP/zhorik-src"
-          test -f "$RUNNER_TEMP/zhorik-src/build.gradle"
-          test -f "$RUNNER_TEMP/zhorik-src/gradle.properties"
-          test -f "$RUNNER_TEMP/zhorik-src/src/main/resources/fabric.mod.json"
-          # Keep this workflow from being overwritten by the copy inside the ZIP.
-          rsync -a --exclude='.github/' "$RUNNER_TEMP/zhorik-src/" ./
-          echo "---- gradle.properties ----"
+          PROPERTIES="$(find "$RUNNER_TEMP/zhorik-src" -type f -name gradle.properties -print -quit)"
+          test -n "$PROPERTIES"
+          PROJECT_DIR="$(dirname "$PROPERTIES")"
+          test -f "$PROJECT_DIR/build.gradle" -o -f "$PROJECT_DIR/build.gradle.kts"
+          test -f "$PROJECT_DIR/src/main/resources/fabric.mod.json"
+          rsync -a --exclude='.github/' "$PROJECT_DIR/" ./
+          echo '--- gradle.properties ---'
           cat gradle.properties
-          echo "---- build.gradle ----"
-          sed -n '1,220p' build.gradle
-          echo "---- Fabric metadata ----"
+          echo '--- Fabric metadata ---'
           cat src/main/resources/fabric.mod.json
 
       - name: Set up Java 21
@@ -55,29 +55,38 @@ jobs:
           gradle-version: "8.12"
 
       - name: Build mod
-        run: gradle --no-daemon clean build
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -f ./gradlew ]]; then
+            chmod +x ./gradlew
+            ./gradlew --no-daemon clean build
+          else
+            gradle --no-daemon clean build
+          fi
 
       - name: Verify JAR output
         shell: bash
         run: |
           set -euo pipefail
-          find build/libs -maxdepth 1 -type f -name '*.jar' -printf '%f (%s bytes)\n'
+          find build/libs -maxdepth 1 -type f -name '*.jar' -printf '%f (%s bytes)\\n'
           shopt -s nullglob
           jars=(build/libs/*.jar)
           if (( ${#jars[@]} == 0 )); then
-            echo "Gradle completed but no JAR was produced."
+            echo 'Gradle completed but no JAR was produced.'
             exit 1
           fi
           for jar in "${jars[@]}"; do
             unzip -t "$jar" >/dev/null
+            unzip -l "$jar" | grep -q 'fabric.mod.json'
           done
 
-      - name: Upload JAR and source archive
+      - name: Upload JAR and exact source archive
         uses: actions/upload-artifact@v4
         with:
-          name: ZhorikClient-1.21.4-v1.4.7
+          name: ZhorikClient-1.21.4-v1.4.8-autoswap-crit
           path: |
             build/libs/*.jar
-            ZhorikClient-1_21_4-v1_4_7-src.zip
+            ZhorikClient-1_21_4-v1_4_8-autoswap-crit.zip
           if-no-files-found: error
           retention-days: 30
