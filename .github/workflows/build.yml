@@ -1,10 +1,10 @@
-name: Build ZhorikClient 1.4.8 (AutoSwap + Crit)
+name: Build ZhorikClient 1.4.8-v5 (SmartCrit NoJump)
 
 on:
   push:
     branches: [main]
     paths:
-      - "ZhorikClient-1_21_4-v1_4_8-autoswap-crit.zip"
+      - "ZhorikClient-1_21_4-v1_4_8-v5-smartcrit-nojump.zip"
       - ".github/workflows/build.yml"
   workflow_dispatch:
 
@@ -27,7 +27,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ARCHIVE="ZhorikClient-1_21_4-v1_4_8-autoswap-crit.zip"
+          ARCHIVE="ZhorikClient-1_21_4-v1_4_8-v5-smartcrit-nojump.zip"
           test -s "$ARCHIVE"
           unzip -t "$ARCHIVE"
           mkdir -p "$RUNNER_TEMP/zhorik-src"
@@ -84,9 +84,9 @@ jobs:
       - name: Upload JAR and exact source archive
         uses: actions/upload-artifact@v4
         with:
-          name: ZhorikClient-1.21.4-v1.4.8-autoswap-crit
+          name: ZhorikClient-1.21.4-v1.4.8-v5-smartcrit-nojump
           path: |
             build/libs/*.jar
-            ZhorikClient-1_21_4-v1_4_8-autoswap-crit.zip
+            ZhorikClient-1_21_4-v1_4_8-v5-smartcrit-nojump.zip
           if-no-files-found: error
           retention-days: 30
