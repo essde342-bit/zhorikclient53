@@ -1,9 +1,10 @@
-name: Build ZhorikClient 1.4.8-v7 TriggerBot
+name: ZhorikClient 1.4.8-v7
 
 on:
   push:
     branches: [main]
     paths:
+      - "ZhorikClient-1.4.8-v7-triggerbot.jar"
       - "ZhorikClient-1_21_4-v1_4_8-v7-triggerbot.zip"
       - ".github/workflows/build.yml"
   workflow_dispatch:
@@ -11,50 +12,53 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: zhorikclient-build-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   build:
-    name: Minecraft 1.21.4 / Fabric / Java 21
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Extract exact 1.4.8 source archive
+      - name: Detect source archive or uploaded JAR
+        id: input
         shell: bash
         run: |
           set -euo pipefail
-          ARCHIVE="ZhorikClient-1_21_4-v1_4_8-v7-triggerbot.zip"
-          test -s "$ARCHIVE"
-          unzip -t "$ARCHIVE"
-          mkdir -p "$RUNNER_TEMP/zhorik-src"
-          unzip -q "$ARCHIVE" -d "$RUNNER_TEMP/zhorik-src"
-          PROPERTIES="$(find "$RUNNER_TEMP/zhorik-src" -type f -name gradle.properties -print -quit)"
-          test -n "$PROPERTIES"
-          PROJECT_DIR="$(dirname "$PROPERTIES")"
-          test -f "$PROJECT_DIR/build.gradle" -o -f "$PROJECT_DIR/build.gradle.kts"
-          test -f "$PROJECT_DIR/src/main/resources/fabric.mod.json"
-          rsync -a --exclude='.github/' "$PROJECT_DIR/" ./
-          echo '--- gradle.properties ---'
-          cat gradle.properties
-          echo '--- Fabric metadata ---'
-          cat src/main/resources/fabric.mod.json
+          ZIP='ZhorikClient-1_21_4-v1_4_8-v7-triggerbot.zip'
+          JAR='ZhorikClient-1.4.8-v7-triggerbot.jar'
+          if [[ -s "$ZIP" ]]; then
+            echo 'mode=source' >> "$GITHUB_OUTPUT"
+            mkdir -p "$RUNNER_TEMP/src"
+            unzip -t "$ZIP"
+            unzip -q "$ZIP" -d "$RUNNER_TEMP/src"
+            PROPS="$(find "$RUNNER_TEMP/src" -type f -name gradle.properties -print -quit)"
+            test -n "$PROPS"
+            ROOT="$(dirname "$PROPS")"
+            test -f "$ROOT/build.gradle" -o -f "$ROOT/build.gradle.kts"
+            test -f "$ROOT/src/main/resources/fabric.mod.json"
+            rsync -a --exclude='.github/' "$ROOT/" ./
+          elif [[ -s "$JAR" ]]; then
+            echo 'mode=jar' >> "$GITHUB_OUTPUT"
+            echo 'Using the newly uploaded prebuilt JAR.'
+          else
+            echo 'Neither the v7 source ZIP nor the v7 JAR exists.'
+            exit 1
+          fi
 
       - name: Set up Java 21
+        if: steps.input.outputs.mode == 'source'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: '21'
 
       - name: Set up Gradle 8.12
+        if: steps.input.outputs.mode == 'source'
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.12"
+          gradle-version: '8.12'
 
-      - name: Build mod
+      - name: Compile source
+        if: steps.input.outputs.mode == 'source'
         shell: bash
         run: |
           set -euo pipefail
@@ -65,28 +69,26 @@ jobs:
             gradle --no-daemon clean build
           fi
 
-      - name: Verify JAR output
+      - name: Verify and stage JAR
         shell: bash
         run: |
           set -euo pipefail
-          find build/libs -maxdepth 1 -type f -name '*.jar' -printf '%f (%s bytes)\\n'
-          shopt -s nullglob
-          jars=(build/libs/*.jar)
-          if (( ${#jars[@]} == 0 )); then
-            echo 'Gradle completed but no JAR was produced.'
-            exit 1
+          mkdir -p release
+          if [[ '${{ steps.input.outputs.mode }}' == 'source' ]]; then
+            shopt -s nullglob
+            jars=(build/libs/*.jar)
+            (( ${#jars[@]} > 0 ))
+            cp "${jars[0]}" release/ZhorikClient-1.4.8-v7-triggerbot.jar
+          else
+            cp ZhorikClient-1.4.8-v7-triggerbot.jar release/
           fi
-          for jar in "${jars[@]}"; do
-            unzip -t "$jar" >/dev/null
-            unzip -l "$jar" | grep -q 'fabric.mod.json'
-          done
+          unzip -t release/ZhorikClient-1.4.8-v7-triggerbot.jar
+          unzip -l release/ZhorikClient-1.4.8-v7-triggerbot.jar | grep -q 'fabric.mod.json'
 
-      - name: Upload JAR and exact source archive
+      - name: Upload JAR artifact
         uses: actions/upload-artifact@v4
         with:
           name: ZhorikClient-1.21.4-v1.4.8-v7-triggerbot
-          path: |
-            build/libs/*.jar
-            ZhorikClient-1_21_4-v1_4_8-v7-triggerbot.zip
+          path: release/ZhorikClient-1.4.8-v7-triggerbot.jar
           if-no-files-found: error
           retention-days: 30
